@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="내 가계부" />
+  <title>내 가계부</title>
+  <style>
+    :root {
+      --bg: #f4f6f8;
+      --card: #ffffff;
+      --text: #14181f;
+      --muted: #667085;
+      --line: #e4e7ec;
+      --accent: #166534;
+      --expense: #b42318;
+      --income: #067647;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: calc(16px + env(safe-area-inset-top)) 14px calc(32px + env(safe-area-inset-bottom));
+      font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+    .wrap { max-width: 520px; margin: 0 auto; display: grid; gap: 12px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 14px;
+    }
+    h1 { margin: 0 0 4px; font-size: 20px; }
+    .sub { margin: 0; font-size: 13px; color: var(--muted); }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; text-align: center; }
+    .stat { background: #f9fafb; border-radius: 10px; padding: 10px 6px; }
+    .stat .label { font-size: 12px; color: var(--muted); }
+    .stat .val { font-size: 15px; font-weight: 700; margin-top: 4px; }
+    .income { color: var(--income); }
+    .expense { color: var(--expense); }
+    input, select, button {
+      font: inherit;
+      border-radius: 10px;
+      border: 1px solid var(--line);
+      padding: 10px 12px;
+      background: #fff;
+      color: var(--text);
+    }
+    input, select { width: 100%; }
+    button { cursor: pointer; font-weight: 600; }
+    button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+    button.ghost { background: #f9fafb; }
+    button.danger { color: var(--expense); border-color: #fecdca; background: #fef3f2; }
+    form { display: grid; gap: 8px; }
+    ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+    .item {
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+      padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px;
+    }
+    .meta { font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .right { text-align: right; white-space: nowrap; }
+    .amt { font-weight: 700; }
+    .del { padding: 4px 8px; font-size: 12px; margin-top: 4px; }
+    .hidden-input { display: none; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <div class="row" style="justify-content:space-between;">
+        <div>
+          <h1>내 가계부</h1>
+          <p class="sub">브라우저 로컬 저장소 보관 · 오프라인 동작</p>
+        </div>
+        <input type="month" id="monthFilter" style="width:auto;" aria-label="조회 월" />
+      </div>
+      <div class="summary" style="margin-top:12px;">
+        <div class="stat"><div class="label">수입</div><div class="val income" id="sumIncome">0원</div></div>
+        <div class="stat"><div class="label">지출</div><div class="val expense" id="sumExpense">0원</div></div>
+        <div class="stat"><div class="label">잔액</div><div class="val" id="sumBalance">0원</div></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <form id="txForm">
+        <div class="grid2">
+          <select id="type" aria-label="구분">
+            <option value="expense">지출</option>
+            <option value="income">수입</option>
+          </select>
+          <input type="date" id="date" required aria-label="날짜" />
+        </div>
+        <div class="grid2">
+          <input type="number" id="amount" placeholder="금액 (원)" min="1" step="1" required inputmode="numeric" />
+          <select id="category" aria-label="카테고리">
+            <option value="식비">식비</option>
+            <option value="교통">교통</option>
+            <option value="쇼핑">쇼핑</option>
+            <option value="고정비">고정비</option>
+            <option value="기타">기타</option>
+          </select>
+        </div>
+        <input type="text" id="memo" placeholder="메모 (예: 점심, 지하철)" maxlength="60" />
+        <button type="submit" class="primary">내역 추가</button>
+      </form>
+    </div>
+
+    <div class="card">
+      <div class="row" style="justify-content:space-between; margin-bottom:8px;">
+        <strong>카테고리별 지출</strong>
+        <span class="sub" id="txCount">0건</span>
+      </div>
+      <div id="catSummary" class="sub">지출 내역이 없습니다.</div>
+    </div>
+
+    <div class="card">
+      <ul id="txList"></ul>
+    </div>
+
+    <div class="card">
+      <div class="row">
+        <button type="button" class="ghost" id="exportCsv">CSV 내보내기</button>
+        <button type="button" class="ghost" id="importBtn">CSV 가져오기</button>
+        <button type="button" class="danger" id="clearAll">전체 삭제</button>
+        <input type="file" id="importFile" accept=".csv,text/csv" class="hidden-input" />
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = "my_ledger_v1";
+    const $ = (id) => document.getElementById(id);
+
+    const todayStr = () => new Date().toISOString().slice(0, 10);
+    const fmtWon = (n) => Number(n || 0).toLocaleString("ko-KR") + "원";
+
+    function loadTx() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        const parsed = raw ? JSON.parse(raw) : [];
+        return Array.isArray(parsed) ? parsed : [];
+      } catch {
+        return [];
+      }
+    }
+
+    function saveTx(list) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+    }
+
+    let transactions = loadTx();
+
+    function initDates() {
+      const now = todayStr();
+      $("date").value = now;
+      if (!$("monthFilter").value) {
+        $("monthFilter").value = now.slice(0, 7);
+      }
+    }
+
+    function render() {
+      const month = $("monthFilter").value;
+      const filtered = transactions
+        .filter((t) => !month || t.date.startsWith(month))
+        .sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
+
+      let income = 0;
+      let expense = 0;
+      const catMap = {};
+
+      for (const t of filtered) {
+        const amt = Number(t.amount) || 0;
+        if (t.type === "income") {
+          income += amt;
+        } else {
+          expense += amt;
+          catMap[t.category] = (catMap[t.category] || 0) + amt;
+        }
+      }
+
+      $("sumIncome").textContent = fmtWon(income);
+      $("sumExpense").textContent = fmtWon(expense);
+      $("sumBalance").textContent = fmtWon(income - expense);
+      $("txCount").textContent = `${filtered.length}건`;
+
+      const cats = Object.entries(catMap).sort((a, b) => b[1] - a[1]);
+      $("catSummary").textContent = cats.length
+        ? cats.map(([k, v]) => `${k} ${fmtWon(v)}`).join(" · ")
+        : "지출 내역이 없습니다.";
+
+      const listEl = $("txList");
+      listEl.innerHTML = "";
+
+      if (!filtered.length) {
+        listEl.innerHTML = '<li class="sub" style="text-align:center;padding:12px 0;">선택한 월의 내역이 없습니다.</li>';
+        return;
+      }
+
+      for (const t of filtered) {
+        const li = document.createElement("li");
+        li.className = "item";
+
+        const left = document.createElement("div");
+        const title = document.createElement("div");
+        title.textContent = t.memo || t.category;
+        const meta = document.createElement("div");
+        meta.className = "meta";
+        meta.textContent = `${t.date} · ${t.category} · ${t.type === "income" ? "수입" : "지출"}`;
+        left.append(title, meta);
+
+        const right = document.createElement("div");
+        right.className = "right";
+        const amt = document.createElement("div");
+        amt.className = `amt ${t.type}`;
+        amt.textContent = `${t.type === "income" ? "+" : "-"}${fmtWon(t.amount)}`;
+
+        const del = document.createElement("button");
+        del.type = "button";
+        del.className = "ghost del";
+        del.textContent = "삭제";
+        del.addEventListener("click", () => {
+          transactions = transactions.filter((x) => x.id !== t.id);
+          saveTx(transactions);
+          render();
+        });
+
+        right.append(amt, del);
+        li.append(left, right);
+        listEl.appendChild(li);
+      }
+    }
+
+    $("txForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const amount = Number($("amount").value);
+      if (!Number.isFinite(amount) || amount <= 0) return;
+
+      transactions.push({
+        id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        type: $("type").value,
+        date: $("date").value || todayStr(),
+        amount: Math.round(amount),
+        category: $("category").value,
+        memo: $("memo").value.trim(),
+      });
+      saveTx(transactions);
+      $("amount").value = "";
+      $("memo").value = "";
+      render();
+    });
+
+    $("monthFilter").addEventListener("change", render);
+
+    $("exportCsv").addEventListener("click", () => {
+      const header = ["id", "date", "type", "category", "amount", "memo"];
+      const rows = transactions.map((t) =>
+        [t.id, t.date, t.type, t.category, t.amount, t.memo || ""]
+          .map((v) => `"${String(v).replaceAll('"', '""')}"`)
+          .join(",")
+      );
+      const blob = new Blob(["\uFEFF" + [header.join(","), ...rows].join("\n")], {
+        type: "text/csv;charset=utf-8;",
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `ledger-${todayStr()}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    $("importBtn").addEventListener("click", () => $("importFile").click());
+
+    $("importFile").addEventListener("change", async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const text = (await file.text()).replace(/^\uFEFF/, "");
+      const lines = text.split(/\r?\n/).filter(Boolean);
+      const imported = [];
+
+      for (let i = 1; i < lines.length; i++) {
+        const cols = lines[i].match(/("([^"]|"")*"|[^,]*)(?=,|$)/g) || [];
+        const clean = (idx) => (cols[idx] || "").replace(/^"|"$/g, "").replaceAll('""', '"').trim();
+        const date = clean(1);
+        const type = clean(2) === "income" ? "income" : "expense";
+        const category = clean(3) || "기타";
+        const amount = Number(clean(4));
+        const memo = clean(5);
+        if (/^\d{4}-\d{2}-\d{2}$/.test(date) && amount > 0) {
+          imported.push({
+            id: clean(0) || `${Date.now()}_${i}`,
+            date,
+            type,
+            category,
+            amount: Math.round(amount),
+            memo,
+          });
+        }
+      }
+
+      if (imported.length) {
+        const map = new Map(transactions.map((t) => [t.id, t]));
+        for (const item of imported) map.set(item.id, item);
+        transactions = [...map.values()];
+        saveTx(transactions);
+        render();
+        alert(`${imported.length}건 반영되었습니다.`);
+      }
+      e.target.value = "";
+    });
+
+    $("clearAll").addEventListener("click", () => {
+      if (!transactions.length) return;
+      if (confirm("저장된 모든 가계부 내역을 삭제할까요? 먼저 CSV 내보내기를 권장합니다.")) {
+        transactions = [];
+        saveTx(transactions);
+        render();
+      }
+    });
+
+    initDates();
+    render();
+  </script>
+</body>
+</html>
